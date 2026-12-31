@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaySlice demo</title>
+<style>
+:root{--bg:#f3f6ff;--card:#fff;--ink:#14213d;--sun:#ffc23d;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1730;--card:#1a2447;--ink:#eef1ff;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:20px 20px 90px}
+.box{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+input,button{font:inherit;box-sizing:border-box;padding:12px;border-radius:10px;border:2px solid #2546d0}
+input{width:100%;margin:6px 0}
+button{background:var(--sun);color:#14213d;border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:10px;background:var(--card)}
+nav button{flex:1}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" hidden>
+  <button data-p="shops">Shops</button><button data-p="pay">Payments</button><button data-p="me">Profile</button>
+</nav>
+<script>
+const LIMIT=300000, KEY='payslice-v2';
+const SHOPS=[['Desert Electronics',120000],['Marina Fashion',35000],['Souk Home',62050]];
+let db={user:null,orders:[]}, page='shops', pick=null;
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+const app=document.getElementById('app'), nav=document.getElementById('nav');
+const aed=c=>'AED '+(c/100).toFixed(2);
+const owed=()=>db.orders.reduce((t,o)=>t+o.parts.slice(o.paid).reduce((a,b)=>a+b,0),0);
+const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function split(c){const b=Math.floor(c/4);return [c-b*3,b,b,b]}
+function dateIn(start,i){
+  const d=new Date(start), day=d.getDate();
+  d.setDate(1);d.setMonth(d.getMonth()+i);
+  d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+  return d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+}
+function render(){
+  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
+  nav.hidden=!db.user;
+  if(!db.user){
+    app.innerHTML=`<h1>Buy today. Settle it in four slices.</h1><div class="box">
+    <input id="name" placeholder="Your name"><button id="join">Start demo</button>
+    <p id="msg">Demo only. Do not enter real card or ID details.</p></div>`;
+    document.getElementById('join').onclick=()=>{
+      const n=document.getElementById('name').value.trim();
+      if(!n){document.getElementById('msg').textContent='Enter your name to continue.';return}
+      db.user=n;render();
+    };
+    return;
+  }
+  const free=LIMIT-owed();
+  let h='';
+  if(page==='shops'&&pick){
+    const [s,c]=pick;
+    h=`<h2>${s}</h2><div class="box">`+split(c).map((p,i)=>`<p class="row"><span>${i?dateIn(Date.now(),i):'Today'}</span><b>${aed(p)}</b></p>`).join('')+
+    `<button id="ok" ${c>free?'disabled':''}>Confirm purchase</button> <button id="back">Back</button>${c>free?'<p>This is over your available limit. Pay an instalment first.</p>':''}</div>`;
+  }else if(page==='shops'){
+    h=`<h2>Hi ${esc(db.user)}</h2><p>Available limit: ${aed(free)}</p>`+SHOPS.map(([s,c],i)=>`<div class="box row"><span>${s}<br>${aed(c)}</span><button data-s="${i}">Split in 4</button></div>`).join('');
+  }else if(page==='pay'){
+    h=`<h2>Still to pay: ${aed(owed())}</h2>`+(db.orders.map((o,i)=>`<div class="box row"><span>${o.shop}<br>${o.paid} of 4 paid${o.paid<4?', next '+dateIn(o.date,o.paid):''}</span><button data-o="${i}" ${o.paid>3?'disabled':''}>${o.paid>3?'Paid off':'Pay '+aed(o.parts[o.paid])}</button></div>`).join('')||'<p>No purchases yet. Pick a shop to start.</p>');
+  }else{
+    h=`<h2>${esc(db.user)}</h2><div class="box"><p>Demo limit: ${aed(LIMIT)}</p><p>Orders: ${db.orders.length}</p><button id="out">Delete demo data</button></div>`;
+  }
+  app.innerHTML=h;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b||b.id==='join')return;
+  const d=b.dataset;
+  if(d.p){page=d.p;pick=null}
+  else if(d.s){pick=SHOPS[d.s]}
+  else if(d.o){db.orders[d.o].paid++}
+  else if(b.id==='back'){pick=null}
+  else if(b.id==='ok'){db.orders.push({shop:pick[0],parts:split(pick[1]),paid:1,date:Date.now()});pick=null;page='pay'}
+  else if(b.id==='out'){db={user:null,orders:[]};page='shops'}
+  render();
+});
+render();
+</script>
+</body>
+</html>
