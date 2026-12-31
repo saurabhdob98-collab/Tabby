@@ -9,14 +9,22 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0f1730;--card:#1a2447;--ink:#eef1ff;color-scheme:dark}}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
 main{max-width:420px;margin:auto;padding:20px 20px 90px}
-.box{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+.box{background:var(--card);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 4px 14px #14213d18}
 input,button{font:inherit;box-sizing:border-box;padding:12px;border-radius:10px;border:2px solid #2546d0}
 input{width:100%;margin:6px 0}
 button{background:var(--sun);color:#14213d;border:0;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:10px;background:var(--card)}
+nav[hidden]{display:none}
 nav button{flex:1}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hero{background:linear-gradient(135deg,#2546d0,#5b2fc9);color:#fff;border-radius:22px;padding:22px}
+.hero b{display:block;font-size:2rem}
+progress{width:100%;height:10px;accent-color:#ffc23d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid .box{margin:0;text-align:center}
+.item[hidden]{display:none}
+.ico{font-size:2.4rem}
 </style>
 </head>
 <body>
@@ -26,7 +34,7 @@ nav button{flex:1}
 </nav>
 <script>
 const LIMIT=300000, KEY='payslice-v2';
-const SHOPS=[['Desert Electronics',120000],['Marina Fashion',35000],['Souk Home',62050]];
+const SHOPS=[['Headphones',42000,'🎧'],['Smartphone',199900,'📱'],['Sneakers',35000,'👟'],['Coffee maker',62050,'☕'],['Backpack',18000,'🎒'],['Smart watch',89900,'⌚']];
 let db={user:null,orders:[]}, page='shops', pick=null;
 try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
 const app=document.getElementById('app'), nav=document.getElementById('nav');
@@ -40,6 +48,12 @@ function dateIn(start,i){
   d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
   return d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 }
+function record(n,c){(db.log=db.log||[]).unshift([n,c,new Date().toLocaleString('en-GB')])}
+document.addEventListener('input',e=>{
+  if(e.target.id!=='q')return;
+  const v=e.target.value.toLowerCase();
+  document.querySelectorAll('.item').forEach(x=>x.hidden=!x.dataset.n.includes(v));
+});
 function render(){
   try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
   nav.hidden=!db.user;
@@ -61,9 +75,9 @@ function render(){
     h=`<h2>${s}</h2><div class="box">`+split(c).map((p,i)=>`<p class="row"><span>${i?dateIn(Date.now(),i):'Today'}</span><b>${aed(p)}</b></p>`).join('')+
     `<button id="ok" ${c>free?'disabled':''}>Confirm purchase</button> <button id="back">Back</button>${c>free?'<p>This is over your available limit. Pay an instalment first.</p>':''}</div>`;
   }else if(page==='shops'){
-    h=`<h2>Hi ${esc(db.user)}</h2><p>Available limit: ${aed(free)}</p>`+SHOPS.map(([s,c],i)=>`<div class="box row"><span>${s}<br>${aed(c)}</span><button data-s="${i}">Split in 4</button></div>`).join('');
+    h=`<div class="hero">Hi ${esc(db.user)}, you can spend<b>${aed(free)}</b><progress max="${LIMIT}" value="${free}" aria-label="Available limit"></progress></div><input id="q" placeholder="Search products"><div class="grid">`+SHOPS.map(([s,c,x],i)=>`<div class="box item" data-n="${s.toLowerCase()}"><div class="ico">${x}</div><p>${s}<br><b>${aed(c)}</b></p><small>4 × about ${aed(c/4)}</small><br><button data-s="${i}">Split in 4</button></div>`).join('')+'</div>';
   }else if(page==='pay'){
-    h=`<h2>Still to pay: ${aed(owed())}</h2>`+(db.orders.map((o,i)=>`<div class="box row"><span>${o.shop}<br>${o.paid} of 4 paid${o.paid<4?', next '+dateIn(o.date,o.paid):''}</span><button data-o="${i}" ${o.paid>3?'disabled':''}>${o.paid>3?'Paid off':'Pay '+aed(o.parts[o.paid])}</button></div>`).join('')||'<p>No purchases yet. Pick a shop to start.</p>');
+    h=`<h2>Still to pay: ${aed(owed())}</h2>`+(db.orders.map((o,i)=>`<div class="box row"><span>${o.shop}<br>${o.paid} of 4 paid${o.paid<4?', next '+dateIn(o.date,o.paid):''}</span><button data-o="${i}" ${o.paid>3?'disabled':''}>${o.paid>3?'Paid off':'Pay '+aed(o.parts[o.paid])}</button></div>`).join('')||'<p>No purchases yet. Pick a product to start.</p>')+'<h3>History</h3>'+((db.log||[]).map(x=>`<p class="row"><span>${x[0]}<br><small>${x[2]}</small></span><b>${aed(x[1])}</b></p>`).join('')||'<p>No payments yet.</p>');
   }else{
     h=`<h2>${esc(db.user)}</h2><div class="box"><p>Demo limit: ${aed(LIMIT)}</p><p>Orders: ${db.orders.length}</p><button id="out">Delete demo data</button></div>`;
   }
@@ -75,9 +89,9 @@ document.addEventListener('click',e=>{
   const d=b.dataset;
   if(d.p){page=d.p;pick=null}
   else if(d.s){pick=SHOPS[d.s]}
-  else if(d.o){db.orders[d.o].paid++}
+  else if(d.o){const o=db.orders[d.o];record(o.shop,o.parts[o.paid]);o.paid++}
   else if(b.id==='back'){pick=null}
-  else if(b.id==='ok'){db.orders.push({shop:pick[0],parts:split(pick[1]),paid:1,date:Date.now()});pick=null;page='pay'}
+  else if(b.id==='ok'){db.orders.push({shop:pick[0],parts:split(pick[1]),paid:1,date:Date.now()});record(pick[0],split(pick[1])[0]);pick=null;page='pay'}
   else if(b.id==='out'){db={user:null,orders:[]};page='shops'}
   render();
 });
